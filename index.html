@@ -1,0 +1,778 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Premium Card Stack</title>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=JetBrains+Mono:wght@400;700&display=swap');
+
+    :root {
+      /* Base Theme Colors */
+      --color-indigo-rgb: 77, 82, 180;
+      --color-sky-rgb: 78, 156, 232;
+      --color-teal-rgb: 112, 214, 197;
+      --color-sage-rgb: 202, 229, 188;
+      --color-lime-rgb: 225, 237, 212;
+      
+      /* Dynamic accent driven by JS */
+      --active-glow: var(--color-teal-rgb);
+      --active-link-color: #147a6b;
+      --fan-x-1: 115px;
+      --fan-x-2: 230px;
+    }
+
+    @property --glow-color {
+      syntax: '<color>';
+      inherits: false;
+      initial-value: rgba(112, 214, 197, 0.12);
+    }
+
+    body {
+      margin: 0; padding: 0;
+      background-color: #FAFAF8;
+      font-family: 'Space Grotesk', sans-serif;
+      display: flex; justify-content: center; align-items: center;
+      min-height: 100vh; overflow: hidden;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    /* Ambient Background Effects */
+    .bg-glow {
+      position: fixed; top: 0; left: 0; right: 0; bottom: 0;
+      --glow-color: rgba(112, 214, 197, 0.12);
+      background: radial-gradient(circle at 50% 50%, var(--glow-color) 0%, transparent 60%);
+      transition: --glow-color 0.8s ease;
+      z-index: 0;
+      pointer-events: none;
+    }
+    
+    .noise {
+      position: fixed; top: 0; left: 0; right: 0; bottom: 0;
+      background-image: url('data:image/svg+xml;utf8,%3Csvg viewBox="0 0 200 200" xmlns="http://www.w3.org/2000/svg"%3E%3Cfilter id="noiseFilter"%3E%3CfeTurbulence type="fractalNoise" baseFrequency="0.65" numOctaves="3" stitchTiles="stitch"/%3E%3C/filter%3E%3Crect width="100%25" height="100%25" filter="url(%23noiseFilter)"/%3E%3C/svg%3E');
+      opacity: 0.02; z-index: 1; pointer-events: none;
+    }
+
+    /* Typography Overlays */
+    .fixed-label {
+      position: fixed; left: 50%; transform: translateX(-50%);
+      font-family: 'JetBrains Mono', monospace; font-size: 10px;
+      color: rgba(0,0,0,0.45); z-index: 100; letter-spacing: 0.1em;
+    }
+    .top-label { top: 28px; }
+    .bottom-label { bottom: 28px; }
+
+    /* Stack Architecture */
+    .stack-section {
+      display: flex; flex-direction: column; align-items: center;
+      position: relative; z-index: 10;
+    }
+
+    .stack-container {
+      position: relative;
+      width: 360px; height: 530px;
+      perspective: 1500px;
+      transform-style: preserve-3d;
+    }
+
+    @media (max-width: 767px) {
+      :root {
+        --fan-x-1: 56px;
+        --fan-x-2: 108px;
+      }
+      .stack-container {
+        width: 270px;
+        height: 410px;
+      }
+    }
+
+    /* Core Card Container */
+    .card {
+      position: absolute; top: 0; left: 0;
+      width: 100%; height: 100%;
+      padding: 16px; box-sizing: border-box;
+      cursor: pointer;
+      transform-style: preserve-3d;
+      
+      transform: 
+        translate3d(var(--tx, 0px), var(--ty, 0px), var(--tz, 0px))
+        rotateX(var(--rx, 0deg)) 
+        rotateY(var(--ry, 0deg)) 
+        rotateZ(var(--rz, 0deg)) 
+        scale(var(--scale, 1));
+        
+      transition: transform 0.6s cubic-bezier(0.34, 1.56, 0.64, 1), opacity 0.4s ease;
+      
+      /* Base Z-Depths for parallax layers */
+      --inner-z: 1px;
+      --avatar-z: 3px;
+      --arrow-z: 5px;
+    }
+
+    /* Base background layer (detached to optimize 3D compositing in WebKit) */
+    .card-bg {
+      position: absolute; top: 0; left: 0; right: 0; bottom: 0;
+      border-radius: 32px;
+      background: rgb(var(--card-accent));
+      border: 1px solid rgba(0,0,0,0.06);
+      box-shadow: inset 0 1px 0 var(--rim-light, rgba(255,255,255,0.4)),
+                  inset 0 -1px 0 rgba(0,0,0,0.06),
+                  0 4px 24px rgba(0,0,0,0.06);
+      transform: translateZ(0px);
+      transition: box-shadow 0.6s ease;
+      pointer-events: none;
+    }
+
+    /* Individual Card Theme Tokens */
+    .card:nth-child(1) { --card-accent: var(--color-indigo-rgb); --text-main: #ffffff; --text-sub: rgba(255,255,255,0.72); --img-bg: rgba(255,255,255,0.1); --rim-light: rgba(255,255,255,0.22); --badge-bg: rgba(255,255,255,0.16); --badge-text: #ffffff; }
+    .card:nth-child(2) { --card-accent: var(--color-sky-rgb);    --text-main: #ffffff; --text-sub: rgba(255,255,255,0.72); --img-bg: rgba(255,255,255,0.1); --rim-light: rgba(255,255,255,0.26); --badge-bg: rgba(255,255,255,0.16); --badge-text: #ffffff; }
+    .card:nth-child(3) { --card-accent: var(--color-teal-rgb);   --text-main: #0f0f0f; --text-sub: rgba(0,0,0,0.52);       --img-bg: rgba(255,255,255,0.3); --rim-light: rgba(255,255,255,0.55); --badge-bg: rgba(0,0,0,0.07);       --badge-text: #0f0f0f; }
+    .card:nth-child(4) { --card-accent: var(--color-sage-rgb);   --text-main: #0f0f0f; --text-sub: rgba(0,0,0,0.52);       --img-bg: rgba(255,255,255,0.3); --rim-light: rgba(255,255,255,0.6);  --badge-bg: rgba(0,0,0,0.07);       --badge-text: #0f0f0f; }
+    .card:nth-child(5) { --card-accent: var(--color-lime-rgb);   --text-main: #0f0f0f; --text-sub: rgba(0,0,0,0.52);       --img-bg: rgba(255,255,255,0.3); --rim-light: rgba(255,255,255,0.65); --badge-bg: rgba(0,0,0,0.07);       --badge-text: #0f0f0f; }
+
+    /* =======================================
+       STATE 1: COLLAPSED 
+       ======================================= */
+    .stack-container.is-collapsed .card {
+      --tx: 0px;
+      --ty: calc(var(--pos-offset, 0) * -9px);
+      --tz: calc(20px - (var(--pos-offset, 0) * 28px));
+      --scale: calc(1 - (var(--pos-offset, 0) * 0.035));
+      --rz: 0deg; --ry: 0deg; --rx: 0deg;
+      opacity: calc(1 - (var(--pos-offset, 0) * 0.14));
+      pointer-events: none;
+      /* No overshoot on collapse so back cards never cross in front of the active card */
+      transition: transform 0.5s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.4s ease;
+    }
+    .stack-container.is-collapsed .card-content,
+    .stack-container.is-collapsed .card-image,
+    .stack-container.is-collapsed .card-btn-arrow,
+    .stack-container.is-collapsed .card-badge-initials {
+      transition: transform 0.5s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    .stack-container.is-collapsed .card[data-pos="2"] { --pos-offset: 0; --tz: 20px; z-index: 5; pointer-events: auto; }
+    .stack-container.is-collapsed .card[data-pos="3"] { --pos-offset: 1; z-index: 4; }
+    .stack-container.is-collapsed .card[data-pos="1"] { --pos-offset: 2; z-index: 3; }
+    .stack-container.is-collapsed .card[data-pos="4"] { --pos-offset: 3; z-index: 2; }
+    .stack-container.is-collapsed .card[data-pos="0"] { --pos-offset: 4; z-index: 1; }
+
+    /* =======================================
+       STATE 2: FANNED OUT & ACTIVE CARD
+       ======================================= */
+    .stack-container.is-fanned .card[data-pos="0"] { --tx: calc(var(--fan-x-2) * -1); --ty: 10px;  --tz: -30px; --rz: -10deg; --ry: 8deg;  opacity: 0.8; z-index: 1; pointer-events: auto; }
+    .stack-container.is-fanned .card[data-pos="1"] { --tx: calc(var(--fan-x-1) * -1); --ty: 5px;   --tz: 10px;  --rz: -5deg;  --ry: 4deg;  opacity: 0.9; z-index: 3; pointer-events: auto; }
+    .stack-container.is-fanned .card[data-pos="2"] {
+      --tx: 0px; --ty: -15px; --tz: 120px; --rz: 0deg; --ry: 0deg; --scale: 1.02;
+      opacity: 1; z-index: 5; pointer-events: auto;
+      --inner-z: 25px;
+      --avatar-z: 75px;
+      --arrow-z: 55px;
+    }
+    .stack-container.is-fanned .card[data-pos="3"] { --tx: var(--fan-x-1);  --ty: 5px;   --tz: 10px;  --rz: 5deg;   --ry: -4deg; opacity: 0.9; z-index: 3; pointer-events: auto; }
+    .stack-container.is-fanned .card[data-pos="4"] { --tx: var(--fan-x-2);  --ty: 10px;  --tz: -30px; --rz: 10deg;  --ry: -8deg; opacity: 0.8; z-index: 1; pointer-events: auto; }
+    
+    .stack-container.is-fanned .card[data-pos="2"] .card-bg {
+      box-shadow: inset 0 1px 0 var(--rim-light, rgba(255,255,255,0.4)),
+                  inset 0 -1px 0 rgba(0,0,0,0.06),
+                  0 40px 80px rgba(var(--card-accent), 0.15), 
+                  0 10px 30px rgba(0,0,0,0.15),
+                  0 0 0 1px rgba(255,255,255,0.4);
+    }
+
+    .card:focus-visible {
+      outline: 2px solid #0f0f0f;
+      outline-offset: 6px;
+      border-radius: 36px;
+    }
+
+    /* =======================================
+       INTERNAL CARD LAYERS
+       ======================================= */
+    .card-content {
+      position: relative;
+      display: flex; flex-direction: column; height: 100%;
+      transform: translateZ(var(--inner-z));
+      transition: transform 0.7s cubic-bezier(0.34, 1.56, 0.64, 1);
+      transform-style: preserve-3d;
+      pointer-events: none; /* Clicks register on .card parent */
+    }
+
+    .card-image-bg-box {
+      width: 100%; height: 260px;
+      background: var(--img-bg); border-radius: 20px;
+      border: 1px solid rgba(0,0,0,0.04);
+      margin-bottom: 24px;
+      flex-shrink: 0;
+      transform: translateZ(0px); 
+    }
+
+    .card-image {
+      position: absolute; top: 0; left: 10%;
+      width: 80%; height: 260px;
+      object-fit: contain; object-position: bottom center;
+      transform: translateZ(var(--avatar-z));
+      transition: transform 0.7s cubic-bezier(0.34, 1.56, 0.64, 1);
+      filter: drop-shadow(0 12px 24px rgba(0,0,0,0.08));
+    }
+
+    .card-btn-arrow {
+      position: absolute; top: 12px; right: 12px;
+      width: 44px; height: 44px; border-radius: 50%;
+      background: var(--text-main); color: rgb(var(--card-accent));
+      border: none; padding: 0; cursor: pointer;
+      display: flex; justify-content: center; align-items: center;
+      box-shadow: 0 8px 16px rgba(0,0,0,0.15);
+      transform: translateZ(var(--arrow-z));
+      transition: transform 0.7s cubic-bezier(0.34, 1.56, 0.64, 1);
+      pointer-events: none;
+    }
+    .stack-container.is-fanned .card[data-pos="2"] .card-btn-arrow {
+      pointer-events: auto;
+    }
+    .card-btn-arrow svg {
+      width: 20px; height: 20px; stroke-width: 2;
+    }
+
+    .card-badge-initials {
+      position: absolute; top: 216px; right: 12px;
+      height: 30px; padding: 0 14px; border-radius: 15px;
+      background: var(--badge-bg); color: var(--badge-text);
+      backdrop-filter: blur(8px);
+      border: 1px solid rgba(255,255,255,0.15);
+      display: flex; justify-content: center; align-items: center;
+      font-size: 11px; font-weight: 700; letter-spacing: 0.1em;
+      font-family: 'JetBrains Mono', monospace;
+      transform: translateZ(var(--arrow-z));
+      transition: transform 0.7s cubic-bezier(0.34, 1.56, 0.64, 1);
+    }
+
+    .card-info {
+      padding: 0 8px;
+      transform: translateZ(0px);
+    }
+
+    .card-role {
+      font-family: 'JetBrains Mono', monospace; font-size: 10px;
+      color: var(--text-sub); text-transform: uppercase; font-weight: 700;
+      letter-spacing: 0.12em; margin-bottom: 8px;
+    }
+
+    .card-title {
+      margin: 0 0 12px 0; font-family: 'Space Grotesk', sans-serif;
+      font-weight: 700; font-size: 36px; line-height: 1.05; color: var(--text-main);
+      letter-spacing: -0.025em;
+    }
+
+    .card-desc {
+      margin: 0; font-family: 'Space Grotesk', sans-serif;
+      font-weight: 500; font-size: 15px; line-height: 1.45;
+      color: var(--text-main); opacity: 0.8;
+    }
+
+    .card-footer-bento {
+      margin-top: auto;
+      padding: 0 8px 8px 8px;
+      transform: translateZ(0px);
+    }
+
+    .footer-divider {
+      width: 100%; height: 1px; background: var(--text-main); opacity: 0.15; margin-bottom: 16px;
+    }
+
+    .footer-label {
+      font-family: 'JetBrains Mono', monospace; font-weight: 700;
+      font-size: 10px; color: var(--text-sub); letter-spacing: 0.12em; text-transform: uppercase;
+    }
+
+    @media (max-width: 767px) {
+      .card-image-bg-box, .card-image { height: 195px; }
+      .card-image-bg-box { margin-bottom: 16px; }
+      .card-badge-initials { top: 152px; }
+      .card-title { font-size: 28px; margin-bottom: 8px; }
+      .card-desc { font-size: 13px; }
+    }
+
+    /* =======================================
+       INFO PANEL
+       ======================================= */
+    .info-panel {
+      width: min(360px, calc(100vw - 32px)); margin-top: 32px; z-index: 10;
+    }
+    .info-divider {
+      width: 100%; height: 1px; background: rgba(0,0,0,0.08); margin-bottom: 16px;
+    }
+    .info-row {
+      display: flex; justify-content: space-between; align-items: center;
+    }
+    .info-left {
+      display: flex; align-items: center; gap: 14px;
+    }
+    .info-counter {
+      font-family: 'JetBrains Mono', monospace; font-weight: 700; font-size: 11px;
+      color: rgba(0,0,0,0.55); letter-spacing: 0.08em;
+    }
+    .info-dots {
+      display: flex; align-items: center; gap: 6px;
+    }
+    .info-dot {
+      width: 6px; height: 6px; border-radius: 999px; border: none; padding: 0;
+      background: rgba(0,0,0,0.16); cursor: pointer;
+      transition: width 0.35s cubic-bezier(0.22, 1, 0.36, 1), background-color 0.35s ease;
+    }
+    .info-dot:hover {
+      background: rgba(0,0,0,0.35);
+    }
+    .info-dot.is-active {
+      width: 22px;
+      background: var(--active-link-color);
+    }
+    .info-link {
+      background: none; border: none; padding: 0;
+      font-family: 'JetBrains Mono', monospace; font-weight: 700; font-size: 11px;
+      color: var(--active-link-color); transition: color 0.6s ease; cursor: pointer;
+    }
+    .info-link:hover {
+      text-decoration: underline;
+    }
+
+    /* =======================================
+       MICRO-INTERACTION: GLARE SWEEP & MOUSE GLARE
+       ======================================= */
+    .card-glare-clip {
+      position: absolute; inset: 0;
+      border-radius: 32px;
+      overflow: hidden;
+      pointer-events: none;
+      transform: translateZ(2px);
+    }
+    @keyframes glareSweep {
+      0% { transform: translateX(-150%) skewX(-20deg); opacity: 0; }
+      20% { opacity: 0.6; }
+      100% { transform: translateX(220%) skewX(-20deg); opacity: 0; }
+    }
+    .card-glare-sweep {
+      position: absolute; top: 0; bottom: 0; left: 0; width: 60%;
+      background: linear-gradient(to right, transparent, rgba(255,255,255,0.4), transparent);
+      pointer-events: none;
+      opacity: 0; mix-blend-mode: overlay;
+    }
+
+    /* =======================================
+       MOUSE INTERACTION
+       ======================================= */
+    .card.is-interacting {
+      transition: transform 0.1s ease-out;
+    }
+    .card.is-interacting .card-bg {
+      transition: box-shadow 0.1s ease-out !important;
+    }
+    .card.is-interacting .card-content,
+    .card.is-interacting .card-image,
+    .card.is-interacting .card-btn-arrow,
+    .card.is-interacting .card-badge-initials {
+      transition: transform 0.1s ease-out;
+    }
+    
+    .card-glare-mouse {
+      position: absolute; inset: 0;
+      border-radius: 32px;
+      background: radial-gradient(circle at var(--mouse-x, 50%) var(--mouse-y, 50%), rgba(255,255,255, 0.4) 0%, transparent 60%);
+      opacity: var(--glare-opacity, 0);
+      pointer-events: none;
+      transition: opacity 0.6s ease;
+      mix-blend-mode: overlay;
+    }
+    .card.is-interacting .card-glare-mouse {
+      transition: opacity 0.1s ease-out;
+    }
+
+    /* =======================================
+       PROFILE MODAL
+       ======================================= */
+    .profile-dialog {
+      border: none; border-radius: 24px; padding: 28px;
+      width: min(380px, calc(100vw - 32px));
+      background: #ffffff; color: #0f0f0f;
+      box-shadow: 0 24px 64px rgba(0,0,0,0.18);
+      font-family: 'Space Grotesk', sans-serif;
+    }
+    .profile-dialog::backdrop {
+      background: rgba(15, 15, 15, 0.35);
+      backdrop-filter: blur(4px);
+    }
+    .profile-dialog-header {
+      display: flex; justify-content: space-between; align-items: flex-start; gap: 16px;
+      margin-bottom: 12px;
+    }
+    .profile-dialog-role {
+      font-family: 'JetBrains Mono', monospace; font-size: 11px;
+      text-transform: uppercase; letter-spacing: 0.1em; color: rgba(0,0,0,0.55);
+    }
+    .profile-dialog-name {
+      margin: 4px 0 0; font-size: 26px; font-weight: 700; letter-spacing: -0.03em;
+    }
+    .profile-dialog-close {
+      background: rgba(0,0,0,0.06); border: none; border-radius: 50%;
+      width: 32px; height: 32px; cursor: pointer; font-size: 18px; line-height: 1;
+      display: flex; align-items: center; justify-content: center; color: #0f0f0f;
+    }
+    .profile-dialog-desc {
+      margin: 0 0 16px; font-size: 15px; line-height: 1.5; color: rgba(0,0,0,0.75);
+    }
+    .profile-dialog-tag {
+      display: inline-block; padding: 4px 10px; border-radius: 999px;
+      font-family: 'JetBrains Mono', monospace; font-size: 11px; font-weight: 700;
+      background: rgba(0,0,0,0.06); color: #0f0f0f;
+    }
+  </style>
+</head>
+<body>
+  <div class="bg-glow"></div>
+  <div class="noise"></div>
+  
+  <div class="fixed-label top-label">CARD STACK &mdash; 05</div>
+  <div class="fixed-label bottom-label">code_and_craft_dev</div>
+
+  <div class="stack-section">
+    <div class="stack-container is-fanned" id="stack">
+      
+      <!-- Card 1 -->
+      <div class="card" data-card="0" data-pos="0" tabindex="0" role="button" aria-label="Ari Chen — Founder">
+        <div class="card-bg"></div>
+        <div class="card-glare-clip">
+          <div class="card-glare-sweep"></div>
+          <div class="card-glare-mouse"></div>
+        </div>
+        <div class="card-content">
+          <div class="card-image-bg-box"></div>
+          <img class="card-image" src="https://api.dicebear.com/7.x/notionists/svg?seed=Ari&backgroundColor=transparent" alt="Ari Chen avatar">
+          <button type="button" class="card-btn-arrow" aria-label="View Ari Chen profile"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><line x1="7" y1="17" x2="17" y2="7"></line><polyline points="7 7 17 7 17 17"></polyline></svg></button>
+          <div class="card-badge-initials">AC</div>
+          
+          <div class="card-info">
+            <div class="card-role">FOUNDER</div>
+            <h2 class="card-title">Ari Chen</h2>
+            <p class="card-desc">Sets the taste bar, protects the details, and keeps the whole team pointed at the same high signal.</p>
+          </div>
+          <div class="card-footer-bento">
+            <div class="footer-divider"></div>
+            <div class="footer-label">VISION</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Card 2 -->
+      <div class="card" data-card="1" data-pos="1" tabindex="0" role="button" aria-label="Alex Rivera — Lead Designer">
+        <div class="card-bg"></div>
+        <div class="card-glare-clip">
+          <div class="card-glare-sweep"></div>
+          <div class="card-glare-mouse"></div>
+        </div>
+        <div class="card-content">
+          <div class="card-image-bg-box"></div>
+          <img class="card-image" src="https://api.dicebear.com/7.x/notionists/svg?seed=Alex&backgroundColor=transparent" alt="Alex Rivera avatar">
+          <button type="button" class="card-btn-arrow" aria-label="View Alex Rivera profile"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><line x1="7" y1="17" x2="17" y2="7"></line><polyline points="7 7 17 7 17 17"></polyline></svg></button>
+          <div class="card-badge-initials">AR</div>
+          
+          <div class="card-info">
+            <div class="card-role">LEAD DESIGNER</div>
+            <h2 class="card-title">Alex Rivera</h2>
+            <p class="card-desc">Translates abstract ideas into tactile, responsive interfaces. Obsesses over every bezier curve and transition.</p>
+          </div>
+          <div class="card-footer-bento">
+            <div class="footer-divider"></div>
+            <div class="footer-label">INTERFACE</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Card 3 -->
+      <div class="card" data-card="2" data-pos="2" tabindex="0" role="button" aria-label="Sam Taylor — Prototyper">
+        <div class="card-bg"></div>
+        <div class="card-glare-clip">
+          <div class="card-glare-sweep"></div>
+          <div class="card-glare-mouse"></div>
+        </div>
+        <div class="card-content">
+          <div class="card-image-bg-box"></div>
+          <img class="card-image" src="https://api.dicebear.com/7.x/notionists/svg?seed=Sam&backgroundColor=transparent" alt="Sam Taylor avatar">
+          <button type="button" class="card-btn-arrow" aria-label="View Sam Taylor profile"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><line x1="7" y1="17" x2="17" y2="7"></line><polyline points="7 7 17 7 17 17"></polyline></svg></button>
+          <div class="card-badge-initials">ST</div>
+          
+          <div class="card-info">
+            <div class="card-role">PROTOTYPER</div>
+            <h2 class="card-title">Sam Taylor</h2>
+            <p class="card-desc">Bridges the gap between design and engineering. Builds rapid, high-fidelity prototypes that feel alive.</p>
+          </div>
+          <div class="card-footer-bento">
+            <div class="footer-divider"></div>
+            <div class="footer-label">MOTION</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Card 4 -->
+      <div class="card" data-card="3" data-pos="3" tabindex="0" role="button" aria-label="Jordan Lee — Engineer">
+        <div class="card-bg"></div>
+        <div class="card-glare-clip">
+          <div class="card-glare-sweep"></div>
+          <div class="card-glare-mouse"></div>
+        </div>
+        <div class="card-content">
+          <div class="card-image-bg-box"></div>
+          <img class="card-image" src="https://api.dicebear.com/7.x/notionists/svg?seed=Jordan&backgroundColor=transparent" alt="Jordan Lee avatar">
+          <button type="button" class="card-btn-arrow" aria-label="View Jordan Lee profile"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><line x1="7" y1="17" x2="17" y2="7"></line><polyline points="7 7 17 7 17 17"></polyline></svg></button>
+          <div class="card-badge-initials">JL</div>
+          
+          <div class="card-info">
+            <div class="card-role">ENGINEER</div>
+            <h2 class="card-title">Jordan Lee</h2>
+            <p class="card-desc">Architects robust, scalable systems. Ensures the foundation is as elegant and bulletproof as the UI.</p>
+          </div>
+          <div class="card-footer-bento">
+            <div class="footer-divider"></div>
+            <div class="footer-label">SYSTEMS</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Card 5 -->
+      <div class="card" data-card="4" data-pos="4" tabindex="0" role="button" aria-label="Casey Smith — Creative Dir">
+        <div class="card-bg"></div>
+        <div class="card-glare-clip">
+          <div class="card-glare-sweep"></div>
+          <div class="card-glare-mouse"></div>
+        </div>
+        <div class="card-content">
+          <div class="card-image-bg-box"></div>
+          <img class="card-image" src="https://api.dicebear.com/7.x/notionists/svg?seed=Casey&backgroundColor=transparent" alt="Casey Smith avatar">
+          <button type="button" class="card-btn-arrow" aria-label="View Casey Smith profile"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><line x1="7" y1="17" x2="17" y2="7"></line><polyline points="7 7 17 7 17 17"></polyline></svg></button>
+          <div class="card-badge-initials">CS</div>
+          
+          <div class="card-info">
+            <div class="card-role">CREATIVE DIR</div>
+            <h2 class="card-title">Casey Smith</h2>
+            <p class="card-desc">Orchestrates the entire creative vision. Aligns the brand narrative with the product experience.</p>
+          </div>
+          <div class="card-footer-bento">
+            <div class="footer-divider"></div>
+            <div class="footer-label">DIRECTION</div>
+          </div>
+        </div>
+      </div>
+
+    </div>
+    
+    <!-- Info Panel -->
+    <div class="info-panel" id="infoPanel">
+      <div class="info-divider"></div>
+      <div class="info-row">
+        <div class="info-left">
+          <span class="info-counter" id="infoCounter">03 / 05</span>
+          <div class="info-dots" id="infoDots" role="tablist" aria-label="Select team member">
+            <button type="button" class="info-dot" data-index="0" aria-label="Ari Chen"></button>
+            <button type="button" class="info-dot" data-index="1" aria-label="Alex Rivera"></button>
+            <button type="button" class="info-dot is-active" data-index="2" aria-label="Sam Taylor"></button>
+            <button type="button" class="info-dot" data-index="3" aria-label="Jordan Lee"></button>
+            <button type="button" class="info-dot" data-index="4" aria-label="Casey Smith"></button>
+          </div>
+        </div>
+        <div class="info-right">
+          <button type="button" class="info-link" id="infoLink">→ view profile</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <dialog class="profile-dialog" id="profileDialog" aria-labelledby="dialogName">
+    <div class="profile-dialog-header">
+      <div>
+        <div class="profile-dialog-role" id="dialogRole"></div>
+        <h3 class="profile-dialog-name" id="dialogName"></h3>
+      </div>
+      <button type="button" class="profile-dialog-close" id="dialogClose" aria-label="Close profile">&times;</button>
+    </div>
+    <p class="profile-dialog-desc" id="dialogDesc"></p>
+    <span class="profile-dialog-tag" id="dialogTag"></span>
+  </dialog>
+
+  <script>
+    const stack = document.getElementById('stack');
+    const bgGlow = document.querySelector('.bg-glow');
+    const cards = Array.from(document.querySelectorAll('.card'));
+    const profileDialog = document.getElementById('profileDialog');
+    let activeCardIndex = 2;
+    let infoTimer = null;
+
+    // Theme Data & Profile Info
+    const cardsData = [
+      { accent: '77, 82, 180',   linkColor: '#4d52b4', name: 'Ari Chen',    sub: 'Founder',       tag: 'VISION',    desc: 'Sets the taste bar, protects the details, and keeps the whole team pointed at the same high signal.' },
+      { accent: '78, 156, 232',  linkColor: '#1b6ec2', name: 'Alex Rivera', sub: 'Lead Designer', tag: 'INTERFACE', desc: 'Translates abstract ideas into tactile, responsive interfaces. Obsesses over every bezier curve and transition.' },
+      { accent: '112, 214, 197', linkColor: '#147a6b', name: 'Sam Taylor',  sub: 'Prototyper',    tag: 'MOTION',    desc: 'Bridges the gap between design and engineering. Builds rapid, high-fidelity prototypes that feel alive.' },
+      { accent: '202, 229, 188', linkColor: '#3c6e31', name: 'Jordan Lee',  sub: 'Engineer',      tag: 'SYSTEMS',   desc: 'Architects robust, scalable systems. Ensures the foundation is as elegant and bulletproof as the UI.' },
+      { accent: '225, 237, 212', linkColor: '#476b24', name: 'Casey Smith', sub: 'Creative Dir',  tag: 'DIRECTION', desc: 'Orchestrates the entire creative vision. Aligns the brand narrative with the product experience.' }
+    ];
+
+    function resetCardTilt(card) {
+      card.style.removeProperty('--rx');
+      card.style.removeProperty('--ry');
+      card.style.removeProperty('--glare-opacity');
+      card.style.removeProperty('--inner-z');
+      card.style.removeProperty('--avatar-z');
+      card.style.removeProperty('--arrow-z');
+      card.style.removeProperty('--mouse-x');
+      card.style.removeProperty('--mouse-y');
+      card.classList.remove('is-interacting');
+    }
+
+    function triggerGlareSweep(cardEl) {
+      const sweep = cardEl.querySelector('.card-glare-sweep');
+      if (sweep) {
+        sweep.style.animation = 'none';
+        sweep.offsetHeight; // Force DOM reflow
+        sweep.style.animation = 'glareSweep 0.8s ease-out forwards';
+      }
+    }
+
+    const infoCounter = document.getElementById('infoCounter');
+    const infoDots = Array.from(document.querySelectorAll('.info-dot'));
+    const infoLink = document.getElementById('infoLink');
+
+    function updateInfoPanel(index) {
+      const data = cardsData[index];
+      infoCounter.textContent = `${String(index + 1).padStart(2, '0')} / ${String(cards.length).padStart(2, '0')}`;
+      infoLink.style.color = data.linkColor;
+      infoDots.forEach((dot, i) => {
+        dot.classList.toggle('is-active', i === index);
+        dot.setAttribute('aria-selected', i === index ? 'true' : 'false');
+      });
+    }
+
+    function openProfile(index) {
+      const data = cardsData[index];
+      document.getElementById('dialogRole').textContent = data.sub;
+      document.getElementById('dialogName').textContent = data.name;
+      document.getElementById('dialogDesc').textContent = data.desc;
+      document.getElementById('dialogTag').textContent = data.tag;
+      profileDialog.showModal();
+    }
+
+    function setActive(index) {
+      activeCardIndex = index;
+
+      // Update positions & clear any lingering tilt on non-active cards
+      cards.forEach((card, i) => {
+        const pos = (i - index + 2 + 5) % 5;
+        card.setAttribute('data-pos', pos);
+        if (i !== index) resetCardTilt(card);
+
+        // Trigger shine on active card if fanned
+        if (pos === 2 && stack.classList.contains('is-fanned')) {
+          triggerGlareSweep(card);
+        }
+      });
+
+      // Update ambient background & link accent
+      const data = cardsData[index];
+      document.documentElement.style.setProperty('--active-glow', data.accent);
+      document.documentElement.style.setProperty('--active-link-color', data.linkColor);
+      bgGlow.style.setProperty('--glow-color', `rgba(${data.accent}, 0.12)`);
+
+      // Update bottom navigation bar
+      updateInfoPanel(index);
+    }
+
+    // Initialize
+    setActive(2);
+
+    // Dot navigation
+    infoDots.forEach((dot, idx) => {
+      dot.addEventListener('click', () => {
+        if (stack.classList.contains('is-collapsed')) {
+          stack.className = 'stack-container is-fanned';
+        }
+        setActive(idx);
+      });
+    });
+
+    // Interaction Listeners
+    cards.forEach((card, idx) => {
+      // 3D Tilt Effect
+      card.addEventListener('mousemove', (e) => {
+        if (activeCardIndex !== idx || !stack.classList.contains('is-fanned')) return;
+
+        const rect = card.getBoundingClientRect();
+        const x = e.clientX - rect.left;
+        const y = e.clientY - rect.top;
+        const centerX = rect.width / 2;
+        const centerY = rect.height / 2;
+
+        const rotateX = ((y - centerY) / centerY) * -10;
+        const rotateY = ((x - centerX) / centerX) * 10;
+
+        card.style.setProperty('--rx', `${rotateX}deg`);
+        card.style.setProperty('--ry', `${rotateY}deg`);
+        card.style.setProperty('--mouse-x', `${(x / rect.width) * 100}%`);
+        card.style.setProperty('--mouse-y', `${(y / rect.height) * 100}%`);
+        card.style.setProperty('--glare-opacity', '1');
+
+        card.style.setProperty('--inner-z', '35px');
+        card.style.setProperty('--avatar-z', '80px');
+        card.style.setProperty('--arrow-z', '55px');
+
+        card.classList.add('is-interacting');
+      });
+
+      card.addEventListener('mouseleave', () => resetCardTilt(card));
+
+      // Arrow button opens profile without collapsing stack
+      const arrowBtn = card.querySelector('.card-btn-arrow');
+      arrowBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        openProfile(idx);
+      });
+
+      // Card Selection / Collapse Toggle
+      const activateCard = () => {
+        if (stack.classList.contains('is-collapsed')) {
+          stack.className = 'stack-container is-fanned';
+          setActive(idx);
+        } else if (activeCardIndex === idx) {
+          resetCardTilt(card);
+          stack.className = 'stack-container is-collapsed';
+        } else {
+          setActive(idx);
+        }
+      };
+
+      card.addEventListener('click', activateCard);
+
+      card.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          activateCard();
+        } else if (e.key === 'ArrowRight') {
+          e.preventDefault();
+          const next = (activeCardIndex + 1) % cards.length;
+          if (stack.classList.contains('is-collapsed')) stack.className = 'stack-container is-fanned';
+          setActive(next);
+          cards[next].focus();
+        } else if (e.key === 'ArrowLeft') {
+          e.preventDefault();
+          const prev = (activeCardIndex - 1 + cards.length) % cards.length;
+          if (stack.classList.contains('is-collapsed')) stack.className = 'stack-container is-fanned';
+          setActive(prev);
+          cards[prev].focus();
+        }
+      });
+    });
+
+    // Profile Modal Listeners
+    document.getElementById('infoLink').addEventListener('click', () => openProfile(activeCardIndex));
+    document.getElementById('dialogClose').addEventListener('click', () => profileDialog.close());
+    profileDialog.addEventListener('click', (e) => {
+      if (e.target === profileDialog) profileDialog.close();
+    });
+  </script>
+</body>
+</html>
